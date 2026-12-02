@@ -34,7 +34,7 @@ export interface ParsedDataset {
   sheets: string[];
   selectedSheet?: string;
   /** Keep raw workbook sheets in memory so user can switch Excel sheets */
-  sheetDataMap?: Record<string, { rows: Record<string, unknown>[]; columns: string[] }>;
+  sheetDataMap?: Record<string, { rows: Record<string, unknown>[]; columns: string[]; originalMap?: Record<string, string> }>;
   rows: Record<string, unknown>[];
   columns: string[];
   columnProfiles: ColumnProfile[];

@@ -133,6 +133,7 @@ export default function App() {
   const [modelImportError, setModelImportError] = useState<string | null>(null);
 
   const [checklist, setChecklist] = useState<ComplianceChecklistItem[]>(INITIAL_CHECKLIST);
+  const [preparationConfirmed, setPreparationConfirmed] = useState(false);
   const [expertSignOff, setExpertSignOff] = useState<ExpertSignOff>({
     expertName: '',
     role: '',
@@ -142,6 +143,7 @@ export default function App() {
   });
 
   const applyDatasetUpdate = (key: DatasetKey, parsed: ParsedDataset) => {
+    setPreparationConfirmed(false);
     setDatasets((prev) => {
       const next = { ...prev, [key]: parsed };
       setMapping(buildDefaultMapping(next.publicidad, next.costos, next.ventas));
@@ -230,6 +232,7 @@ export default function App() {
         parseDatasetFile(ventFile, 'ventas'),
       ]);
 
+      setPreparationConfirmed(false);
       setDatasets((prev) => {
         const next = { ...prev, publicidad: parsedPub, ventas: parsedVent };
         setMapping(buildDefaultMapping(next.publicidad, next.costos, next.ventas));
@@ -305,9 +308,10 @@ export default function App() {
     const p2Status: PhaseStatusInfo['status'] =
       loadedSourcesCount === 3 ? 'Completa' : loadedSourcesCount > 0 ? 'En progreso' : 'Pendiente';
     const p3Status: PhaseStatusInfo['status'] =
-      loadedSourcesCount === 3 && decisionRows.length > 0 && !kpis.isPartialProfitability
+      decisionRows.length > 0 &&
+      (preparationConfirmed || (loadedSourcesCount === 3 && !kpis.isPartialProfitability))
         ? 'Completa'
-        : decisionRows.length > 0
+        : decisionRows.length > 0 || loadedSourcesCount > 0
           ? 'En progreso'
           : 'Pendiente';
     const p4Status: PhaseStatusInfo['status'] =
@@ -334,7 +338,7 @@ export default function App() {
       { id: 'phase5', number: '5', label: 'Evaluación', status: p5Status },
       { id: 'phase6', number: '6', label: 'Manejo responsable de los datos', status: p6Status },
     ];
-  }, [loadedSourcesCount, decisionRows.length, kpis.isPartialProfitability, treeModel, logisticModel, checklist, expertSignOff.decisionStatus]);
+  }, [loadedSourcesCount, decisionRows.length, kpis.isPartialProfitability, preparationConfirmed, treeModel, logisticModel, checklist, expertSignOff.decisionStatus]);
 
   return (
     <LayoutShell
@@ -379,6 +383,12 @@ export default function App() {
           integrationWarnings={integrationWarnings}
           selectedColumnsByDataset={selectedColumnsByDataset}
           onToggleDatasetColumn={handleToggleDatasetColumn}
+          onSwitchExcelSheet={handleSwitchExcelSheet}
+          preparationConfirmed={preparationConfirmed}
+          onConfirmAndAdvance={() => {
+            setPreparationConfirmed(true);
+            setActivePhase('phase4');
+          }}
         />
       )}
 

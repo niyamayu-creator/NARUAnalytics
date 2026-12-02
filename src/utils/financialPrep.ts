@@ -89,8 +89,8 @@ export function buildDefaultMapping(
     adAttributedRevenueCol: findCol(pCols, [/reto reset/i, /valor de conversi[oó]n/i, /ingresos?/i]),
     adDateCol: findCol(pCols, [/^inicio del informe$/i, /fecha/i]),
 
-    costProductCol: findCol(cCols, [/producto/i, /categor[ií]a/i, /concepto/i]),
-    costAmountCol: findCol(cCols, [/prorrate/i, /monto/i, /costo/i, /total/i, /valor/i, /usd/i]),
+    costProductCol: findCol(cCols, [/producto/i, /categor[ií]a/i, /concepto/i, /descripci[oó]n/i, /rubro/i]),
+    costAmountCol: findCol(cCols, [/prorrate/i, /monto/i, /costo/i, /gasto/i, /total/i, /valor/i, /importe/i, /usd/i, /mensual/i]),
     costPeriodCol: findCol(cCols, [/periodo/i, /mes/i, /fecha/i]),
   };
 }
@@ -253,7 +253,7 @@ export function buildDecisionMatrix(
         comisiones: 0,
         hasCommissionCol: Boolean(mapping.salesCommissionCol),
         impuestos: 0,
-        hasTaxCol: Boolean(mapping.salesTaxCol),
+        hasTaxCol: Boolean(mapping.salesTaxCol && mapping.salesTaxCol !== '__INCLUDED__'),
         netReceivedSum: 0,
         hasNetReceivedCol: Boolean(mapping.salesNetReceivedCol),
       };
@@ -279,7 +279,10 @@ export function buildDecisionMatrix(
     const comm = mapping.salesCommissionCol ? toFiniteNumber(row[mapping.salesCommissionCol]) : null;
     if (comm !== null) acc.comisiones += comm;
 
-    const tax = mapping.salesTaxCol ? toFiniteNumber(row[mapping.salesTaxCol]) : null;
+    const tax =
+      mapping.salesTaxCol && mapping.salesTaxCol !== '__INCLUDED__'
+        ? toFiniteNumber(row[mapping.salesTaxCol])
+        : null;
     if (tax !== null) acc.impuestos += tax;
   }
 
@@ -401,7 +404,9 @@ export function buildDecisionMatrix(
     }
 
     let impuestos: number | null = null;
-    if (g.hasTaxCol) {
+    if (mapping.salesTaxCol === '__INCLUDED__') {
+      impuestos = 0;
+    } else if (g.hasTaxCol) {
       impuestos = g.impuestos;
     } else {
       missingCostComponents.push('Impuestos');

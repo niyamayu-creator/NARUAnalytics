@@ -127,15 +127,16 @@ export function profileColumns(
 }
 
 function parseDelimitedText(text: string): { rows: Record<string, unknown>[]; columns: string[]; originalMap: Record<string, string> } {
-  const cleanText = text.replace(/^\uFEFF/, '');
-  const firstLine = cleanText.split(/\r?\n/)[0] ?? '';
+  const cleanText = text.replace(/^\uFEFF/, '').replace(/^(?:[ \t]*\r?\n)+/, '');
+  const firstLine = cleanText.split(/\r?\n/).find((l) => l.trim().length > 0) ?? '';
   const semiCount = (firstLine.match(/;/g) || []).length;
   const commaCount = (firstLine.match(/,/g) || []).length;
   const tabCount = (firstLine.match(/\t/g) || []).length;
 
-  let delimiter = ',';
+  let delimiter: string | undefined = undefined;
   if (semiCount > commaCount && semiCount >= tabCount) delimiter = ';';
   else if (tabCount > commaCount && tabCount > semiCount) delimiter = '\t';
+  else if (commaCount > 0) delimiter = ',';
 
   const result = Papa.parse<string[]>(cleanText, {
     delimiter,
@@ -165,6 +166,30 @@ function parseDelimitedText(text: string): { rows: Record<string, unknown>[]; co
   return { rows, columns: unique, originalMap };
 }
 
+function detectExcelHeaderRow(aoa: unknown[][]): number {
+  let bestIdx = 0;
+  let bestScore = -1;
+  const limit = Math.min(aoa.length, 15);
+
+  for (let i = 0; i < limit; i++) {
+    const row = aoa[i];
+    if (!row) continue;
+    const nonEmpty = row.filter((v) => v !== null && String(v).trim() !== '');
+    if (nonEmpty.length === 0) continue;
+    const textCells = nonEmpty.filter((v) => typeof v === 'string' && Number.isNaN(Number(v)));
+    // Prefer rows with >= 2 non-empty cells and mostly text headers
+    const score = nonEmpty.length + textCells.length * 2;
+    if (nonEmpty.length >= 2 && score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    } else if (bestScore < 0) {
+      bestScore = nonEmpty.length;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
 export async function parseDatasetFile(
   file: File,
   key: DatasetKey
@@ -189,11 +214,7 @@ export async function parseDatasetFile(
         sheetDataMap[sheetName] = { rows: [], columns: [], originalMap: {} };
         continue;
       }
-      // Buscar la primera fila no vacía como encabezado
-      let headerIdx = 0;
-      while (headerIdx < aoa.length && (!aoa[headerIdx] || aoa[headerIdx].every((v) => v === null || String(v).trim() === ''))) {
-        headerIdx += 1;
-      }
+      const headerIdx = detectExcelHeaderRow(aoa);
       if (headerIdx >= aoa.length) {
         sheetDataMap[sheetName] = { rows: [], columns: [], originalMap: {} };
         continue;
@@ -204,12 +225,12 @@ export async function parseDatasetFile(
       for (let i = headerIdx + 1; i < aoa.length; i++) {
         const arr = aoa[i];
         if (!arr || arr.every((v) => v === null || String(v).trim() === '')) continue;
-        const obj: Record<string, unknown> = {};
+        const rowObj: Record<string, unknown> = {};
         unique.forEach((col, cIdx) => {
           const val = arr[cIdx];
-          obj[col] = val === undefined || val === '' ? null : val;
+          rowObj[col] = val === undefined || val === '' ? null : val;
         });
-        rows.push(obj);
+        rows.push(rowObj);
       }
       sheetDataMap[sheetName] = { rows, columns: unique, originalMap };
     }
@@ -270,7 +291,11 @@ export function switchExcelSheet(dataset: ParsedDataset, sheetName: string): Par
     return dataset;
   }
   const active = dataset.sheetDataMap[sheetName];
-  const { profiles, totalMissing, duplicateCount } = profileColumns(active.rows, active.columns);
+  const { profiles, totalMissing, duplicateCount } = profileColumns(
+    active.rows,
+    active.columns,
+    active.originalMap
+  );
   return {
     ...dataset,
     selectedSheet: sheetName,

@@ -6,6 +6,8 @@ import {
   SlidersHorizontal,
   ArrowUpDown,
   Search,
+  ArrowRight,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   DatasetKey,
@@ -34,6 +36,9 @@ interface Phase3DataPrepProps {
   integrationWarnings: string[];
   selectedColumnsByDataset: Record<DatasetKey, string[]>;
   onToggleDatasetColumn: (key: DatasetKey, colName: string) => void;
+  onSwitchExcelSheet: (key: DatasetKey, sheetName: string) => void;
+  preparationConfirmed: boolean;
+  onConfirmAndAdvance: () => void;
 }
 
 export const Phase3DataPrep: React.FC<Phase3DataPrepProps> = ({
@@ -47,6 +52,9 @@ export const Phase3DataPrep: React.FC<Phase3DataPrepProps> = ({
   integrationWarnings,
   selectedColumnsByDataset,
   onToggleDatasetColumn,
+  onSwitchExcelSheet,
+  preparationConfirmed,
+  onConfirmAndAdvance,
 }) => {
   const [viewMode, setViewMode] = useState<'prepared' | 'original'>('prepared');
   const [originalTab, setOriginalTab] = useState<DatasetKey>('ventas');
@@ -142,6 +150,30 @@ export const Phase3DataPrep: React.FC<Phase3DataPrepProps> = ({
         Margen_Neto_Pct: r.margenNeto !== null ? r.margenNeto.toFixed(2) : 'Datos insuficientes',
         Tipo_Rentabilidad: r.isPartialProfitability ? 'Rentabilidad parcial' : 'Rentabilidad neta real',
         Componentes_Faltantes: r.missingCostComponents.join(' | '),
+        Accion: r.accion,
+      }))
+    );
+  };
+
+  const handleExportPreparedForRStudio = () => {
+    downloadCsvFile(
+      'NARU_Base_Preparada_RStudio.csv',
+      decisionRows.map((r) => ({
+        Producto: r.producto,
+        Canal: r.canal,
+        Estrategia: r.estrategia,
+        Periodo: r.periodo,
+        Ventas: r.ventasCount,
+        Reembolsos: r.reembolsosCount,
+        Ingresos_Brutos_USD: r.ingresosBrutos !== null ? r.ingresosBrutos.toFixed(2) : '',
+        Ingresos_Netos_USD: r.ingresosNetos !== null ? r.ingresosNetos.toFixed(2) : '',
+        Comisiones_USD: r.comisiones !== null ? r.comisiones.toFixed(2) : '',
+        Publicidad_USD: r.publicidad !== null ? r.publicidad.toFixed(2) : '',
+        Costos_Operativos_USD: r.costosOperativos !== null ? r.costosOperativos.toFixed(2) : '',
+        Impuestos_USD: r.impuestos !== null ? r.impuestos.toFixed(2) : '',
+        Costos_Totales_USD: r.costosTotales !== null ? r.costosTotales.toFixed(2) : '',
+        Utilidad_Neta_USD: r.utilidadNeta !== null ? r.utilidadNeta.toFixed(2) : '',
+        Margen_Neto_Pct: r.margenNeto !== null ? r.margenNeto.toFixed(2) : '',
         Accion: r.accion,
       }))
     );
@@ -287,13 +319,36 @@ export const Phase3DataPrep: React.FC<Phase3DataPrepProps> = ({
 
       {/* Manual Key & Financial Column Mapping */}
       <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">
-            3. Mapeo manual de integración y verificación financiera (sin duplicar costos)
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Selecciona explícitamente qué columna real alimenta cada dimensión y componente contable. No se asume ningún costo faltante como cero.
-          </p>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">
+              3. Mapeo manual de integración y verificación financiera (sin duplicar costos)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Selecciona explícitamente qué columna real alimenta cada dimensión y componente contable. No se asume ningún costo faltante como cero.
+            </p>
+          </div>
+
+          {datasets.costos?.isExcel && datasets.costos.sheets.length > 0 && (
+            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs shrink-0">
+              <FileSpreadsheet className="w-4 h-4 text-[#0B1F3A] shrink-0" />
+              <label htmlFor="phase3-cost-sheet" className="font-semibold text-slate-700 whitespace-nowrap">
+                Hoja de Excel (Costos):
+              </label>
+              <select
+                id="phase3-cost-sheet"
+                value={datasets.costos.selectedSheet ?? datasets.costos.sheets[0]}
+                onChange={(e) => onSwitchExcelSheet('costos', e.target.value)}
+                className="border border-slate-300 rounded-md px-2 py-1 bg-white text-slate-900 font-medium"
+              >
+                {datasets.costos.sheets.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
@@ -410,11 +465,18 @@ export const Phase3DataPrep: React.FC<Phase3DataPrepProps> = ({
             <select
               value={mapping.costAmountCol}
               onChange={(e) => onChangeMapping({ ...mapping, costAmountCol: e.target.value })}
-              className="w-full border border-slate-300 rounded-md px-2.5 py-1.5 bg-white"
+              className={`w-full border rounded-md px-2.5 py-1.5 bg-white ${
+                datasets.costos && !mapping.costAmountCol ? 'border-amber-400 bg-amber-50/40' : 'border-slate-300'
+              }`}
             >
               <option value="">-- No asignada --</option>
               {costCols.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
+            {datasets.costos && !mapping.costAmountCol && (
+              <p className="text-[11px] text-amber-700 mt-1">
+                Selecciona la columna numérica o cambia de hoja Excel arriba.
+              </p>
+            )}
           </div>
 
           <div>
@@ -437,6 +499,7 @@ export const Phase3DataPrep: React.FC<Phase3DataPrepProps> = ({
               className="w-full border border-slate-300 rounded-md px-2.5 py-1.5 bg-white"
             >
               <option value="">-- No disponible --</option>
+              <option value="__INCLUDED__">Incluidos en pasarela / No aplica en este periodo</option>
               {ventasCols.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
@@ -771,6 +834,55 @@ intersect(names(publicidad), names(costos))
 accion <- ifelse(margen_neto < ${thresholds.frenarMax}, "FRENAR",
           ifelse(margen_neto > ${thresholds.escalarMin}, "ESCALAR", "SOSTENER"))`}
         />
+      </section>
+
+      {/* Confirm Preparation & Advance to Phase 4 */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            {preparationConfirmed ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            ) : (
+              <SlidersHorizontal className="w-4 h-4 text-[#0B1F3A] shrink-0" />
+            )}
+            <h3 className="text-sm font-bold text-slate-900">
+              {preparationConfirmed
+                ? 'Preparación de datos confirmada'
+                : 'Cierre de Fase 3 · Confirmar preparación de datos'}
+            </h3>
+          </div>
+          <p className="text-xs text-slate-600">
+            {decisionRows.length > 0
+              ? `${decisionRows.length} combinaciones listas (${kpis.isPartialProfitability ? 'marcadas como rentabilidad parcial hasta completar componentes faltantes' : 'estructura financiera completa'}). Puedes exportar la base preparada para RStudio y continuar a Fase 4 · Modelado.`
+              : 'Carga la base de Ventas y verifica el mapeo de columnas para habilitar el avance hacia Fase 4.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            disabled={decisionRows.length === 0}
+            onClick={handleExportPreparedForRStudio}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Exportar base preparada (CSV)
+          </button>
+
+          <button
+            type="button"
+            disabled={decisionRows.length === 0}
+            onClick={onConfirmAndAdvance}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3A] hover:bg-[#143561] disabled:opacity-50 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>
+              {preparationConfirmed
+                ? 'Ir a Fase 4 · Modelado'
+                : 'Confirmar preparación y avanzar a Fase 4'}
+            </span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </section>
     </div>
   );
