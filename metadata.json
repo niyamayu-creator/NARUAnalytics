@@ -1,0 +1,6 @@
+{
+  "name": "NARU Analytics — CRISP-DM",
+  "description": "Inteligencia de negocios y analítica estadística bajo metodología CRISP-DM para infoproductores.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
