@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Lock, EyeOff, Download, UserCheck } from 'lucide-react';
+import { ShieldCheck, Lock, EyeOff, Download, UserCheck, CheckCircle2, ArrowRight } from 'lucide-react';
 import {
   ComplianceChecklistItem,
   DatasetKey,
@@ -15,6 +15,9 @@ interface Phase6ResponsibleDataProps {
   onToggleChecklist: (id: string) => void;
   expertSignOff: ExpertSignOff;
   onChangeExpertSignOff: (next: ExpertSignOff) => void;
+  cycleCompleted: boolean;
+  onCompleteCycle: () => void;
+  onBackToPhase1: () => void;
 }
 
 const GOVERNANCE_PILLARS = [
@@ -50,6 +53,9 @@ export const Phase6ResponsibleData: React.FC<Phase6ResponsibleDataProps> = ({
   onToggleChecklist,
   expertSignOff,
   onChangeExpertSignOff,
+  cycleCompleted,
+  onCompleteCycle,
+  onBackToPhase1,
 }) => {
   const checkedCount = checklist.filter((c) => c.checked).length;
 
@@ -315,6 +321,47 @@ export const Phase6ResponsibleData: React.FC<Phase6ResponsibleDataProps> = ({
 # Validación de resultados con el experto del negocio:
 # "El modelo recomienda; el responsable del negocio decide".`}
       />
+
+      {/* Cycle Completion Bar */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className={`w-4 h-4 shrink-0 ${cycleCompleted ? 'text-emerald-700' : 'text-[#0B1F3A]'}`} />
+            <h3 className="text-sm font-bold text-slate-900">
+              {cycleCompleted
+                ? 'Ciclo CRISP-DM completado y validado (6/6 fases)'
+                : 'Cierre de Fase 6 · Validar cumplimiento y completar ciclo CRISP-DM'}
+            </h3>
+          </div>
+          <p className="text-xs text-slate-600">
+            {cycleCompleted
+              ? 'Todas las verificaciones de gobernanza y aprobación del experto han quedado registradas. Puedes exportar el acta de cumplimiento o revisar el resumen ejecutivo.'
+              : 'Marca la lista de verificación ética y aprueba la validación para completar las 6 fases del proyecto.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          {!cycleCompleted ? (
+            <button
+              type="button"
+              onClick={onCompleteCycle}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3A] hover:bg-[#143561] rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Validar cumplimiento y finalizar ciclo
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onBackToPhase1}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <span>Ver resumen ejecutivo (Fase 1)</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </section>
     </div>
   );
 };

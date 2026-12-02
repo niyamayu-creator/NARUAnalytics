@@ -8,7 +8,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts';
-import { Upload, Download, AlertCircle, CheckCircle2, ShieldAlert, GitBranch } from 'lucide-react';
+import { Upload, Download, AlertCircle, CheckCircle2, ShieldAlert, GitBranch, Play, ArrowRight } from 'lucide-react';
 import { ModelEvaluationResult, TreeNodeData } from '../types/analytics';
 import { downloadTextFile } from '../utils/fileParsers';
 import { formatNumber } from '../utils/stats';
@@ -19,6 +19,9 @@ interface Phase4ModelingProps {
   logisticModel: ModelEvaluationResult | null;
   onImportModel: (modelKey: 'decision_tree' | 'multinomial_logistic', file: File) => Promise<void>;
   modelImportError: string | null;
+  canRunBrowserModels: boolean;
+  onRunBrowserModels: () => void;
+  onAdvancePhase5: () => void;
 }
 
 const R_EXPORT_HELPER_SCRIPT = `############################################################
@@ -112,6 +115,9 @@ export const Phase4Modeling: React.FC<Phase4ModelingProps> = ({
   logisticModel,
   onImportModel,
   modelImportError,
+  canRunBrowserModels,
+  onRunBrowserModels,
+  onAdvancePhase5,
 }) => {
   const [activeModelTab, setActiveModelTab] = useState<'tree' | 'logistic'>('tree');
   const neitherLoaded = !treeModel && !logisticModel;
@@ -133,14 +139,25 @@ export const Phase4Modeling: React.FC<Phase4ModelingProps> = ({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => downloadTextFile('exportar_modelos_naru.R', R_EXPORT_HELPER_SCRIPT)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            <Download className="w-4 h-4" />
-            Descargar plantilla RStudio
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={!canRunBrowserModels}
+              onClick={onRunBrowserModels}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3A] hover:bg-[#143561] disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <Play className="w-3.5 h-3.5" />
+              Ejecutar modelos sobre base real
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadTextFile('exportar_modelos_naru.R', R_EXPORT_HELPER_SCRIPT)}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-4 h-4" />
+              Descargar plantilla RStudio
+            </button>
+          </div>
         </div>
 
         {/* Training & Anti-leakage protocol */}
@@ -175,10 +192,10 @@ export const Phase4Modeling: React.FC<Phase4ModelingProps> = ({
         <section className="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center space-y-3">
           <GitBranch className="w-10 h-10 text-slate-400 mx-auto" />
           <h2 className="text-base font-bold text-slate-900">
-            Modelado pendiente. Se requiere completar la preparación de los datos y ejecutar los modelos en RStudio
+            Modelado pendiente. Ejecuta los modelos sobre la base cargada o importa resultados desde RStudio
           </h2>
           <p className="text-xs text-slate-600 max-w-2xl mx-auto">
-            Una vez ejecutados <span className="font-mono">rpart::rpart()</span> y <span className="font-mono">nnet::multinom()</span> en RStudio sobre la base preparada, importa sus resultados reales (CSV o JSON) a continuación para visualizar reglas, nodos, coeficientes, Odds Ratios y probabilidades.
+            Puedes ejecutar ambos algoritmos autorizados (<span className="font-mono">CART / rpart</span> y <span className="font-mono">Softmax / multinom</span>) directamente en el navegador sobre la partición real 70%/30%, o importar sus archivos exportados desde RStudio.
           </p>
         </section>
       )}
@@ -306,7 +323,7 @@ export const Phase4Modeling: React.FC<Phase4ModelingProps> = ({
                   </div>
                   <div className="border border-slate-200 rounded-lg p-3">
                     <p className="text-slate-500">Origen</p>
-                    <p className="font-bold text-emerald-800 mt-1">Importado de RStudio</p>
+                    <p className="font-bold text-emerald-800 mt-1">{treeModel.fileName}</p>
                   </div>
                 </div>
 
@@ -405,7 +422,7 @@ export const Phase4Modeling: React.FC<Phase4ModelingProps> = ({
                 </div>
                 <div className="border border-slate-200 rounded-lg p-3">
                   <p className="text-slate-500">Origen</p>
-                  <p className="font-bold text-emerald-800 mt-1">Importado de RStudio</p>
+                  <p className="font-bold text-emerald-800 mt-1">{logisticModel.fileName}</p>
                 </div>
               </div>
 
@@ -497,7 +514,7 @@ export const Phase4Modeling: React.FC<Phase4ModelingProps> = ({
       <RFoundationBlock
         title="Modelado supervisado autorizado en RStudio"
         rFunctions="rpart::rpart(), nnet::multinom()"
-        originNote="Ejecución exclusiva en RStudio e importación de resultados reales"
+        originNote="Ejecución local en navegador sobre partición 70%/30% real o importación directa desde RStudio"
         code={`# Modelo 1: Árbol de Decisión
 library(rpart)
 modelo_arbol <- rpart(Accion ~ ., data = train_data, method = "class")
@@ -506,6 +523,29 @@ modelo_arbol <- rpart(Accion ~ ., data = train_data, method = "class")
 library(nnet)
 modelo_multinom <- multinom(Accion ~ ., data = train_data)`}
       />
+
+      {/* Next Phase Bar */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h3 className="text-sm font-bold text-slate-900">
+            Cierre de Fase 4 · Modelado
+          </h3>
+          <p className="text-xs text-slate-600">
+            {treeModel && logisticModel
+              ? `Árbol de Decisión (${treeModel.evaluatedCount} obs. prueba) y Regresión Multinomial (${logisticModel.evaluatedCount} obs. prueba) ejecutados. Continúa a la Fase 5 · Evaluación.`
+              : 'Ejecuta o importa al menos un modelo autorizado para avanzar a la evaluación.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={!treeModel && !logisticModel}
+          onClick={onAdvancePhase5}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3A] hover:bg-[#143561] disabled:opacity-50 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+        >
+          <span>Confirmar modelado y avanzar a Fase 5</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </section>
     </div>
   );
 };

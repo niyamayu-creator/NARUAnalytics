@@ -18,6 +18,8 @@ import {
   FileSpreadsheet,
   AlertTriangle,
   Shield,
+  ArrowRight,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   BoxplotStats,
@@ -52,6 +54,7 @@ interface Phase2DataUnderstandingProps {
     file: File
   ) => Promise<void>;
   onOpenUploadDrawer: () => void;
+  onAdvancePhase3: () => void;
 }
 
 const TAB_INFO: Array<{ key: DatasetKey; label: string; rObj: string; expectedFile: string }> = [
@@ -162,6 +165,7 @@ export const Phase2DataUnderstanding: React.FC<Phase2DataUnderstandingProps> = (
   onSwitchExcelSheet,
   onUploadRArtifact,
   onOpenUploadDrawer,
+  onAdvancePhase3,
 }) => {
   const [activeTab, setActiveTab] = useState<DatasetKey>('publicidad');
   const [searchTerm, setSearchTerm] = useState('');
@@ -1292,6 +1296,32 @@ round(cor(num_df, use = "pairwise.complete.obs"), 3)`}
           </section>
         </>
       )}
+
+      {/* Next Phase Bar */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[#0B1F3A] shrink-0" />
+            <h3 className="text-sm font-bold text-slate-900">
+              Cierre de Fase 2 · Entendimiento de los datos
+            </h3>
+          </div>
+          <p className="text-xs text-slate-600">
+            {datasets.publicidad || datasets.costos || datasets.ventas
+              ? 'Exploración estructural, estadística descriptiva, cuantiles y gráficos calculados sobre las bases cargadas. Continúa a la integración y limpieza en Fase 3.'
+              : 'Carga al menos una base para habilitar la preparación de datos.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={!datasets.publicidad && !datasets.costos && !datasets.ventas}
+          onClick={onAdvancePhase3}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3A] hover:bg-[#143561] disabled:opacity-50 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+        >
+          <span>Confirmar exploración y avanzar a Fase 3</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </section>
     </div>
   );
 };

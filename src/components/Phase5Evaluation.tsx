@@ -10,7 +10,7 @@ import {
   Legend,
   ReferenceLine,
 } from 'recharts';
-import { AlertTriangle, Download, Target, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, Download, Target, CheckCircle2, ArrowRight } from 'lucide-react';
 import {
   DecisionAction,
   DecisionMatrixRow,
@@ -26,6 +26,7 @@ interface Phase5EvaluationProps {
   logisticModel: ModelEvaluationResult | null;
   decisionRows: DecisionMatrixRow[];
   expertSignOff: ExpertSignOff;
+  onAdvancePhase6: () => void;
 }
 
 const LABELS: DecisionAction[] = ['ESCALAR', 'SOSTENER', 'FRENAR'];
@@ -105,6 +106,7 @@ export const Phase5Evaluation: React.FC<Phase5EvaluationProps> = ({
   logisticModel,
   decisionRows,
   expertSignOff,
+  onAdvancePhase6,
 }) => {
   const hasModels = Boolean(treeModel || logisticModel);
 
@@ -515,7 +517,7 @@ export const Phase5Evaluation: React.FC<Phase5EvaluationProps> = ({
       <RFoundationBlock
         title="Evaluación con matriz de confusión y métricas"
         rFunctions="table(Real, Predicho), caret::confusionMatrix()"
-        originNote="Métricas calculadas sobre el conjunto de prueba importado desde RStudio"
+        originNote="Métricas calculadas sobre el conjunto de prueba real (30%)"
         code={`# Evaluación en RStudio sobre conjunto de prueba (30% o corte temporal)
 cm_arbol <- table(Real = test_data$Accion, Predicho = pred_arbol)
 accuracy_arbol <- sum(diag(cm_arbol)) / sum(cm_arbol)
@@ -523,6 +525,27 @@ accuracy_arbol <- sum(diag(cm_arbol)) / sum(cm_arbol)
 cm_multinom <- table(Real = test_data$Accion, Predicho = pred_multinom)
 accuracy_multinom <- sum(diag(cm_multinom)) / sum(cm_multinom)`}
       />
+
+      {/* Next Phase Bar */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h3 className="text-sm font-bold text-slate-900">
+            Cierre de Fase 5 · Evaluación
+          </h3>
+          <p className="text-xs text-slate-600">
+            Métricas, matriz de confusión y recomendaciones consolidadas. Continúa a Fase 6 para validar el cumplimiento y la aprobación del experto.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={decisionRows.length === 0 && !hasModels}
+          onClick={onAdvancePhase6}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3A] hover:bg-[#143561] disabled:opacity-50 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+        >
+          <span>Confirmar evaluación y avanzar a Fase 6</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </section>
     </div>
   );
 };

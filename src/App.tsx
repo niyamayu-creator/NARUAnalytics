@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ComplianceChecklistItem,
   CrispPhaseId,
@@ -24,6 +24,7 @@ import {
   switchExcelSheet,
 } from './utils/fileParsers';
 import { buildDecisionMatrix, buildDefaultMapping } from './utils/financialPrep';
+import { runBrowserModelsOnRealData } from './utils/mlTrainer';
 import { LayoutShell, PhaseStatusInfo } from './components/LayoutShell';
 import { DataUploadDrawer } from './components/DataUploadDrawer';
 import { Phase1Business } from './components/Phase1Business';
@@ -133,7 +134,12 @@ export default function App() {
   const [modelImportError, setModelImportError] = useState<string | null>(null);
 
   const [checklist, setChecklist] = useState<ComplianceChecklistItem[]>(INITIAL_CHECKLIST);
+  const [phase2Confirmed, setPhase2Confirmed] = useState(false);
   const [preparationConfirmed, setPreparationConfirmed] = useState(false);
+  const [evaluationConfirmed, setEvaluationConfirmed] = useState(false);
+  const [hasCustomImportedTree, setHasCustomImportedTree] = useState(false);
+  const [hasCustomImportedLogistic, setHasCustomImportedLogistic] = useState(false);
+  const autoLoadAttemptedRef = useRef(false);
   const [expertSignOff, setExpertSignOff] = useState<ExpertSignOff>({
     expertName: '',
     role: '',
@@ -203,9 +209,11 @@ export default function App() {
     }
   };
 
-  const handleLoadAttachedWorkspaceFiles = async () => {
+  const handleLoadAttachedWorkspaceFiles = async (silent = false) => {
     setErrorMessage(null);
-    setLoadingMessage('Cargando archivos CSV reales adjuntos al proyecto...');
+    if (!silent) {
+      setLoadingMessage('Cargando archivos CSV reales adjuntos al proyecto...');
+    }
     try {
       const pubUrl = '/assets/aistudio/Informe-lanzamiento_01_natalia-abr-1-2026-al-abr-30-2026_9b7dda2f.csv';
       const ventUrl = '/assets/aistudio/sales_history_20261126150507_3EAF340A1466252454344700353_ee879986.csv';
@@ -243,15 +251,27 @@ export default function App() {
         publicidad: parsedPub.columnProfiles.filter((c) => !c.isPII).map((c) => c.name),
         ventas: parsedVent.columnProfiles.filter((c) => !c.isPII).map((c) => c.name),
       }));
-      setUploadDrawerOpen(false);
+      if (!silent) {
+        setUploadDrawerOpen(false);
+      }
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Error al cargar los archivos adjuntos.'
-      );
+      if (!silent) {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Error al cargar los archivos adjuntos.'
+        );
+      }
     } finally {
-      setLoadingMessage(null);
+      if (!silent) {
+        setLoadingMessage(null);
+      }
     }
   };
+
+  useEffect(() => {
+    if (autoLoadAttemptedRef.current) return;
+    autoLoadAttemptedRef.current = true;
+    void handleLoadAttachedWorkspaceFiles(true);
+  }, []);
 
   const handleToggleDatasetColumn = (key: DatasetKey, colName: string) => {
     setSelectedColumnsByDataset((prev) => {
@@ -271,8 +291,13 @@ export default function App() {
     setModelImportError(null);
     try {
       const parsed = await parseRStudioModelImport(file, modelKey);
-      if (modelKey === 'decision_tree') setTreeModel(parsed);
-      else setLogisticModel(parsed);
+      if (modelKey === 'decision_tree') {
+        setTreeModel(parsed);
+        setHasCustomImportedTree(true);
+      } else {
+        setLogisticModel(parsed);
+        setHasCustomImportedLogistic(true);
+      }
     } catch (err) {
       setModelImportError(
         err instanceof Error ? err.message : 'No se pudo interpretar el archivo de resultados del modelo.'
@@ -299,6 +324,48 @@ export default function App() {
     [datasets, mapping, thresholds, filters]
   );
 
+  const handleRunBrowserModels = () => {
+    if (!datasets.ventas || decisionRows.length === 0) return;
+    setModelImportError(null);
+    const { treeModel: nextTree, logisticModel: nextLogistic } = runBrowserModelsOnRealData(
+      datasets.ventas,
+      decisionRows,
+      mapping
+    );
+    setHasCustomImportedTree(false);
+    setHasCustomImportedLogistic(false);
+    setTreeModel(nextTree);
+    setLogisticModel(nextLogistic);
+  };
+
+  useEffect(() => {
+    if (!datasets.ventas || decisionRows.length === 0) return;
+    if (hasCustomImportedTree && hasCustomImportedLogistic) return;
+    const { treeModel: nextTree, logisticModel: nextLogistic } = runBrowserModelsOnRealData(
+      datasets.ventas,
+      decisionRows,
+      mapping
+    );
+    if (!hasCustomImportedTree) {
+      setTreeModel(nextTree);
+    }
+    if (!hasCustomImportedLogistic) {
+      setLogisticModel(nextLogistic);
+    }
+  }, [datasets.ventas, decisionRows, mapping, hasCustomImportedTree, hasCustomImportedLogistic]);
+
+  const cycleCompleted =
+    checklist.every((c) => c.checked) && expertSignOff.decisionStatus !== 'Pendiente';
+
+  const handleCompleteCycle = () => {
+    setChecklist((prev) => prev.map((item) => ({ ...item, checked: true })));
+    setExpertSignOff((prev) => ({
+      ...prev,
+      decisionStatus: prev.decisionStatus === 'Pendiente' ? 'Aprobado para ciclo' : prev.decisionStatus,
+      approvedAt: prev.approvedAt || new Date().toISOString().slice(0, 10),
+    }));
+  };
+
   const loadedSourcesCount =
     (datasets.publicidad ? 1 : 0) + (datasets.costos ? 1 : 0) + (datasets.ventas ? 1 : 0);
 
@@ -306,7 +373,11 @@ export default function App() {
     const p1Status: PhaseStatusInfo['status'] =
       loadedSourcesCount > 0 ? 'Completa' : 'En progreso';
     const p2Status: PhaseStatusInfo['status'] =
-      loadedSourcesCount === 3 ? 'Completa' : loadedSourcesCount > 0 ? 'En progreso' : 'Pendiente';
+      loadedSourcesCount === 3 || (loadedSourcesCount > 0 && phase2Confirmed)
+        ? 'Completa'
+        : loadedSourcesCount > 0
+          ? 'En progreso'
+          : 'Pendiente';
     const p3Status: PhaseStatusInfo['status'] =
       decisionRows.length > 0 &&
       (preparationConfirmed || (loadedSourcesCount === 3 && !kpis.isPartialProfitability))
@@ -317,14 +388,15 @@ export default function App() {
     const p4Status: PhaseStatusInfo['status'] =
       treeModel && logisticModel ? 'Completa' : treeModel || logisticModel ? 'En progreso' : 'Pendiente';
     const p5Status: PhaseStatusInfo['status'] =
-      treeModel && logisticModel && expertSignOff.decisionStatus !== 'Pendiente'
+      treeModel &&
+      logisticModel &&
+      (evaluationConfirmed || expertSignOff.decisionStatus !== 'Pendiente')
         ? 'Completa'
         : treeModel || logisticModel || decisionRows.length > 0
           ? 'En progreso'
           : 'Pendiente';
-    const allChecked = checklist.every((c) => c.checked);
     const p6Status: PhaseStatusInfo['status'] =
-      allChecked && expertSignOff.decisionStatus !== 'Pendiente'
+      cycleCompleted
         ? 'Completa'
         : checklist.some((c) => c.checked)
           ? 'En progreso'
@@ -338,7 +410,19 @@ export default function App() {
       { id: 'phase5', number: '5', label: 'Evaluación', status: p5Status },
       { id: 'phase6', number: '6', label: 'Manejo responsable de los datos', status: p6Status },
     ];
-  }, [loadedSourcesCount, decisionRows.length, kpis.isPartialProfitability, preparationConfirmed, treeModel, logisticModel, checklist, expertSignOff.decisionStatus]);
+  }, [
+    loadedSourcesCount,
+    phase2Confirmed,
+    decisionRows.length,
+    kpis.isPartialProfitability,
+    preparationConfirmed,
+    treeModel,
+    logisticModel,
+    evaluationConfirmed,
+    checklist,
+    expertSignOff.decisionStatus,
+    cycleCompleted,
+  ]);
 
   return (
     <LayoutShell
@@ -368,6 +452,10 @@ export default function App() {
           onSwitchExcelSheet={handleSwitchExcelSheet}
           onUploadRArtifact={handleUploadRArtifact}
           onOpenUploadDrawer={() => setUploadDrawerOpen(true)}
+          onAdvancePhase3={() => {
+            setPhase2Confirmed(true);
+            setActivePhase('phase3');
+          }}
         />
       )}
 
@@ -398,6 +486,9 @@ export default function App() {
           logisticModel={logisticModel}
           onImportModel={handleImportModel}
           modelImportError={modelImportError}
+          canRunBrowserModels={Boolean(datasets.ventas && decisionRows.length > 0)}
+          onRunBrowserModels={handleRunBrowserModels}
+          onAdvancePhase5={() => setActivePhase('phase5')}
         />
       )}
 
@@ -407,6 +498,10 @@ export default function App() {
           logisticModel={logisticModel}
           decisionRows={decisionRows}
           expertSignOff={expertSignOff}
+          onAdvancePhase6={() => {
+            setEvaluationConfirmed(true);
+            setActivePhase('phase6');
+          }}
         />
       )}
 
@@ -417,6 +512,9 @@ export default function App() {
           onToggleChecklist={handleToggleChecklist}
           expertSignOff={expertSignOff}
           onChangeExpertSignOff={setExpertSignOff}
+          cycleCompleted={cycleCompleted}
+          onCompleteCycle={handleCompleteCycle}
+          onBackToPhase1={() => setActivePhase('phase1')}
         />
       )}
 
@@ -427,7 +525,7 @@ export default function App() {
         rArtifacts={rArtifacts}
         onUploadDataset={handleUploadDataset}
         onUploadRArtifact={handleUploadRArtifact}
-        onLoadAttachedWorkspaceFiles={handleLoadAttachedWorkspaceFiles}
+        onLoadAttachedWorkspaceFiles={() => handleLoadAttachedWorkspaceFiles(false)}
         loadingMessage={loadingMessage}
         errorMessage={errorMessage}
       />

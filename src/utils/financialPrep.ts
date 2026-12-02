@@ -62,36 +62,44 @@ export function buildDefaultMapping(
   const pCols = publicidad?.columns ?? [];
   const cCols = costos?.columns ?? [];
 
-  const findCol = (cols: string[], patterns: RegExp[]): string => {
+  const hasValues = (ds: ParsedDataset | null, col: string): boolean => {
+    if (!ds || ds.rows.length === 0) return true;
+    return ds.rows.some((r) => {
+      const v = r[col];
+      return v !== null && v !== undefined && String(v).trim() !== '';
+    });
+  };
+
+  const findCol = (ds: ParsedDataset | null, cols: string[], patterns: RegExp[]): string => {
     for (const pat of patterns) {
-      const match = cols.find((c) => pat.test(c));
+      const match = cols.find((c) => pat.test(c) && hasValues(ds, c));
       if (match) return match;
     }
     return '';
   };
 
   return {
-    salesProductCol: findCol(vCols, [/^nombre del producto$/i, /producto/i]),
-    salesChannelCol: findCol(vCols, [/^origen de la venta$/i, /^origen$/i, /canal/i, /forma de pago/i]),
-    salesStrategyCol: findCol(vCols, [/^tipo de venta$/i, /^oferta de upgrade$/i, /estrategia/i, /embudo/i]),
-    salesDateCol: findCol(vCols, [/^fecha de venta$/i, /fecha/i]),
-    salesGrossRevenueCol: findCol(vCols, [/^precio total convertido$/i, /^precio original$/i, /ingresos? brutos?/i, /facturaci[oó]n bruta/i]),
-    salesNetReceivedCol: findCol(vCols, [/^facturaci[oó]n bruta/i, /^precio de la oferta$/i, /valor.*recibido/i]),
-    salesRefundAmountCol: findCol(vCols, [/reembolso/i, /devoluci[oó]n/i]),
-    salesStatusCol: findCol(vCols, [/^estatus$/i, /^estado$/i, /status/i]),
+    salesProductCol: findCol(ventas, vCols, [/^nombre del producto$/i, /producto/i]),
+    salesChannelCol: findCol(ventas, vCols, [/^origen de la venta$/i, /^origen$/i, /canal/i, /^forma de pago$/i, /^factura$/i]),
+    salesStrategyCol: findCol(ventas, vCols, [/^tipo de venta$/i, /^oferta de upgrade$/i, /estrategia/i, /embudo/i]),
+    salesDateCol: findCol(ventas, vCols, [/^fecha de venta$/i, /fecha/i]),
+    salesGrossRevenueCol: findCol(ventas, vCols, [/^precio total convertido$/i, /^precio original$/i, /ingresos? brutos?/i, /facturaci[oó]n bruta/i]),
+    salesNetReceivedCol: findCol(ventas, vCols, [/^facturaci[oó]n bruta$/i, /^precio de la oferta$/i, /valor.*recibido/i]),
+    salesRefundAmountCol: findCol(ventas, vCols, [/reembolso/i, /devoluci[oó]n/i]),
+    salesStatusCol: findCol(ventas, vCols, [/^estatus$/i, /^estado$/i, /status/i]),
     salesRefundStatusValues: ['Reembolsado', 'Refunded', 'Cancelado', 'Devuelto', 'Chargeback'],
-    salesCommissionCol: findCol(vCols, [/comisi[oó]n/i, /tarifa/i]),
-    salesTaxCol: findCol(vCols, [/impuesto/i, /iva/i, /tax/i]),
-    salesCurrencyCol: findCol(vCols, [/^moneda en la que recibir/i, /^moneda de compra$/i, /moneda/i]),
+    salesCommissionCol: findCol(ventas, vCols, [/comisi[oó]n/i, /tarifa/i]),
+    salesTaxCol: findCol(ventas, vCols, [/impuesto/i, /iva/i, /tax/i]),
+    salesCurrencyCol: findCol(ventas, vCols, [/^moneda en la que recibir/i, /^moneda de compra$/i, /moneda/i]),
 
-    adCampaignCol: findCol(pCols, [/^nombre de la campa[nñ]a$/i, /campa[nñ]a/i]),
-    adSpendCol: findCol(pCols, [/monto gastado/i, /inversi[oó]n/i, /gasto/i, /spend/i]),
-    adAttributedRevenueCol: findCol(pCols, [/reto reset/i, /valor de conversi[oó]n/i, /ingresos?/i]),
-    adDateCol: findCol(pCols, [/^inicio del informe$/i, /fecha/i]),
+    adCampaignCol: findCol(publicidad, pCols, [/^nombre de la campa[nñ]a$/i, /campa[nñ]a/i]),
+    adSpendCol: findCol(publicidad, pCols, [/monto gastado/i, /inversi[oó]n/i, /gasto/i, /spend/i]),
+    adAttributedRevenueCol: findCol(publicidad, pCols, [/reto reset/i, /valor de conversi[oó]n/i, /ingresos?/i]),
+    adDateCol: findCol(publicidad, pCols, [/^inicio del informe$/i, /fecha/i]),
 
-    costProductCol: findCol(cCols, [/producto/i, /categor[ií]a/i, /concepto/i, /descripci[oó]n/i, /rubro/i]),
-    costAmountCol: findCol(cCols, [/prorrate/i, /monto/i, /costo/i, /gasto/i, /total/i, /valor/i, /importe/i, /usd/i, /mensual/i]),
-    costPeriodCol: findCol(cCols, [/periodo/i, /mes/i, /fecha/i]),
+    costProductCol: findCol(costos, cCols, [/producto/i, /categor[ií]a/i, /concepto/i, /descripci[oó]n/i, /rubro/i]),
+    costAmountCol: findCol(costos, cCols, [/prorrate/i, /monto/i, /costo/i, /gasto/i, /total/i, /valor/i, /importe/i, /usd/i, /mensual/i]),
+    costPeriodCol: findCol(costos, cCols, [/periodo/i, /mes/i, /fecha/i]),
   };
 }
 

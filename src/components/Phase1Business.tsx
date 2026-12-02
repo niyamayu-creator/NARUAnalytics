@@ -409,6 +409,26 @@ export const Phase1Business: React.FC<Phase1BusinessProps> = ({
 # 1. Árbol de Decisión (rpart::rpart)
 # 2. Regresión Logística Multinomial (nnet::multinom)`}
       />
+
+      {/* Next Phase Bar */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h3 className="text-sm font-bold text-slate-900">
+            Cierre de Fase 1 · Entendimiento del negocio
+          </h3>
+          <p className="text-xs text-slate-600">
+            Pregunta de negocio, KPIs iniciales y fuentes verificadas. Continúa a la exploración estadística en Fase 2.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onNavigatePhase2}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3A] hover:bg-[#143561] rounded-md transition-colors whitespace-nowrap shrink-0"
+        >
+          <span>Ir a Fase 2 · Entendimiento de los datos</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </section>
     </div>
   );
 };
